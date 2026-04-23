@@ -96,12 +96,23 @@
                   @click="changeQty(idx, -1)"
                   class="w-10 h-10 text-2xl font-bold bg-gray-200 rounded-lg hover:bg-gray-300"
                 >−</button>
-                <span class="text-2xl font-bold w-8 text-center">{{ item.quantity }}</span>
+                <input
+                  v-model.number="item.quantity"
+                  type="number"
+                  min="1"
+                  :max="item.product.stock"
+                  class="text-2xl font-bold w-16 text-center p-1 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-yellow-400"
+                  @change="onQtyInput(idx)"
+                />
                 <button
                   @click="changeQty(idx, 1)"
                   class="w-10 h-10 text-2xl font-bold bg-gray-200 rounded-lg hover:bg-gray-300"
                 >+</button>
               </div>
+              <!-- Peringatan stok -->
+              <p v-if="item.quantity > item.product.stock" class="text-xl text-red-600 font-semibold mt-1">
+                ⚠ Stok: {{ item.product.stock }}
+              </p>
 
               <!-- Hapus item -->
               <button
@@ -275,8 +286,12 @@ const hasPriceBelowMin = computed(() =>
   cart.value.some(item => item.selling_price < item.product.min_price)
 )
 
+const hasExceedStock = computed(() =>
+  cart.value.some(item => item.quantity > item.product.stock)
+)
+
 const canCheckout = computed(() =>
-  cart.value.length > 0 && !hasPriceBelowMin.value
+  cart.value.length > 0 && !hasPriceBelowMin.value && !hasExceedStock.value
 )
 
 // Barcode scan
@@ -296,15 +311,16 @@ async function onBarcodeDetected(code) {
 }
 
 // Tambah ke keranjang setelah verifikasi
-function addToCart() {
+function addToCart(qty = 1) {
   if (!scannedProduct.value) return
   const existing = cart.value.find(i => i.product.id === scannedProduct.value.id)
   if (existing) {
-    existing.quantity++
+    const newQty = existing.quantity + qty
+    existing.quantity = Math.min(newQty, scannedProduct.value.stock)
   } else {
     cart.value.push({
       product: scannedProduct.value,
-      quantity: 1,
+      quantity: Math.min(qty, scannedProduct.value.stock),
       selling_price: scannedProduct.value.selling_price,
     })
   }
@@ -315,7 +331,14 @@ function addToCart() {
 
 function changeQty(idx, delta) {
   const item = cart.value[idx]
-  item.quantity = Math.max(1, item.quantity + delta)
+  item.quantity = Math.min(Math.max(1, item.quantity + delta), item.product.stock)
+  recalculate()
+}
+
+function onQtyInput(idx) {
+  const item = cart.value[idx]
+  if (!item.quantity || item.quantity < 1) item.quantity = 1
+  if (item.quantity > item.product.stock) item.quantity = item.product.stock
   recalculate()
 }
 

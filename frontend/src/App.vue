@@ -24,14 +24,6 @@
             Cek Stok
           </RouterLink>
 
-          <RouterLink
-            to="/dashboard"
-            class="text-2xl font-semibold px-4 py-2 rounded-lg hover:bg-yellow-100 transition-colors"
-            active-class="bg-yellow-400 text-black"
-          >
-            Dashboard
-          </RouterLink>
-
           <!-- Menu khusus Owner -->
           <template v-if="authStore.isOwner">
             <RouterLink
@@ -43,14 +35,6 @@
             </RouterLink>
 
             <RouterLink
-              to="/analytics"
-              class="text-2xl font-semibold px-4 py-2 rounded-lg hover:bg-yellow-100 transition-colors"
-              active-class="bg-yellow-400 text-black"
-            >
-              Harga Modal
-            </RouterLink>
-
-            <RouterLink
               to="/approval"
               class="text-2xl font-semibold px-4 py-2 rounded-lg hover:bg-yellow-100 transition-colors"
               active-class="bg-yellow-400 text-black"
@@ -59,13 +43,13 @@
             </RouterLink>
           </template>
 
-          <!-- Tombol Logout -->
-          <button
-            @click="handleLogout"
-            class="text-2xl font-semibold px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 transition-colors"
+          <RouterLink
+            to="/dashboard"
+            class="text-2xl font-semibold px-4 py-2 rounded-lg hover:bg-yellow-100 transition-colors"
+            active-class="bg-yellow-400 text-black"
           >
-            Keluar
-          </button>
+            Dashboard
+          </RouterLink>
         </div>
       </div>
     </nav>
@@ -80,19 +64,13 @@
 
 <script setup>
 import { onMounted } from 'vue'
-import { RouterView, RouterLink, useRouter } from 'vue-router'
+import { RouterView, RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore.js'
 import ToastNotification from '@/components/ToastNotification.vue'
 
 const authStore = useAuthStore()
-const router = useRouter()
 
 onMounted(() => {
   authStore.initFromStorage()
 })
-
-async function handleLogout() {
-  await authStore.logout()
-  router.push('/login')
-}
 </script>

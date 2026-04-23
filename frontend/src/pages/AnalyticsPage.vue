@@ -90,7 +90,7 @@
         </div>
         <div class="text-center">
           <p class="text-2xl text-gray-600 mb-1">Omset Hari Ini</p>
-          <p class="text-3xl font-bold text-black">{{ formatRupiah(dailyReport.total_revenue ?? 0) }}</p>
+          <p class="text-3xl font-bold text-black">{{ formatRupiah(dailyReport.total_omset ?? 0) }}</p>
         </div>
         <div class="text-center">
           <p class="text-2xl text-gray-600 mb-1">Profit Hari Ini</p>

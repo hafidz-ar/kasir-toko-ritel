@@ -33,17 +33,50 @@
         </div>
 
         <!-- Nama + ukuran produk -->
-        <div class="p-6 flex items-end justify-between gap-4">
+        <div class="p-6 space-y-4">
           <p class="text-4xl font-bold text-white drop-shadow-lg">
             {{ product?.name }}{{ product?.size ? ' - ' + product.size : '' }}
           </p>
-          <!-- Tombol konfirmasi tambah ke keranjang -->
+
+          <!-- Stok tersedia -->
+          <p class="text-2xl text-white drop-shadow">
+            Stok tersedia: <strong>{{ product?.stock ?? 0 }} {{ product?.unit }}</strong>
+          </p>
+
+          <!-- Input jumlah -->
+          <div class="flex items-center gap-3">
+            <button
+              @click="decrementQty"
+              class="w-12 h-12 text-3xl font-bold bg-black bg-opacity-30 text-white rounded-xl hover:bg-opacity-50 transition"
+            >−</button>
+            <input
+              v-model.number="qty"
+              type="number"
+              min="1"
+              :max="product?.stock ?? 1"
+              class="w-24 text-center text-3xl font-bold p-2 rounded-xl border-2 border-white bg-white text-black focus:outline-none"
+              @input="clampQty"
+            />
+            <button
+              @click="incrementQty"
+              class="w-12 h-12 text-3xl font-bold bg-black bg-opacity-30 text-white rounded-xl hover:bg-opacity-50 transition"
+            >+</button>
+            <span class="text-2xl text-white drop-shadow">{{ product?.unit }}</span>
+          </div>
+
+          <!-- Peringatan stok habis -->
+          <p v-if="product?.stock === 0" class="text-2xl text-red-200 font-bold">
+            ⚠ Stok habis, tidak dapat ditambahkan.
+          </p>
+
+          <!-- Tombol konfirmasi -->
           <button
             @click="confirm"
-            class="px-6 py-3 rounded-xl text-2xl font-bold text-black shrink-0"
+            :disabled="!product || product.stock === 0 || qty < 1"
+            class="w-full px-6 py-4 rounded-xl text-2xl font-bold text-black transition disabled:opacity-50 disabled:cursor-not-allowed"
             style="background-color: #FBBF24;"
           >
-            ✓ Tambah
+            ✓ Tambah {{ qty }} ke Keranjang
           </button>
         </div>
       </div>
@@ -52,7 +85,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -61,17 +94,40 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'confirm'])
 
+const qty = ref(1)
+
+// Reset qty setiap kali modal dibuka dengan produk baru
+watch(() => props.modelValue, (val) => {
+  if (val) qty.value = 1
+})
+
 const imageUrl = computed(() => {
   if (!props.product?.image_path) return null
   return `http://localhost:8000/storage/${props.product.image_path}`
 })
+
+function clampQty() {
+  const max = props.product?.stock ?? 1
+  if (!qty.value || qty.value < 1) qty.value = 1
+  if (qty.value > max) qty.value = max
+}
+
+function incrementQty() {
+  const max = props.product?.stock ?? 1
+  if (qty.value < max) qty.value++
+}
+
+function decrementQty() {
+  if (qty.value > 1) qty.value--
+}
 
 function close() {
   emit('update:modelValue', false)
 }
 
 function confirm() {
-  emit('confirm')
+  clampQty()
+  emit('confirm', qty.value)
   emit('update:modelValue', false)
 }
 </script>

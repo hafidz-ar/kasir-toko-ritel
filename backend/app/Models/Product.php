@@ -64,9 +64,11 @@ class Product extends Model
 
     /**
      * Cek apakah stok produk dalam kondisi kritis.
+     * Kritis jika stok < 10 atau di bawah stock_min_threshold (mana yang lebih besar).
      */
     public function isStockCritical(): bool
     {
-        return $this->stock <= $this->stock_min_threshold;
+        $threshold = max($this->stock_min_threshold, 10);
+        return $this->stock < $threshold;
     }
 }

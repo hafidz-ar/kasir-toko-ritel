@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\StockAlertJob;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\User;
@@ -68,6 +69,16 @@ class TransactionService
 
             $transaction->items()->createMany($itemsToCreate);
 
+            // Kurangi stok produk jika transaksi langsung approved (owner)
+            if ($status === 'approved') {
+                foreach ($items as $item) {
+                    Product::where('id', $item['product_id'])
+                        ->decrement('stock', $item['quantity']);
+                }
+                // Kirim alert stok kritis jika ada produk yang stoknya kritis
+                StockAlertJob::dispatch();
+            }
+
             return $transaction->load('items.product', 'customer', 'user');
         });
     }
@@ -88,18 +99,42 @@ class TransactionService
 
     /**
      * Setujui semua transaksi pending hari ini dalam satu query.
+     * Stok produk dikurangi sesuai item transaksi yang disetujui.
      *
      * @return int Jumlah transaksi yang disetujui
      */
     public function approveAllPendingToday(): int
     {
-        return Transaction::where('status', 'pending')
+        $pendingTransactions = Transaction::with('items')
+            ->where('status', 'pending')
             ->whereDate('transaction_date', now()->toDateString())
-            ->update(['status' => 'approved']);
+            ->get();
+
+        if ($pendingTransactions->isEmpty()) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($pendingTransactions) {
+            foreach ($pendingTransactions as $transaction) {
+                foreach ($transaction->items as $item) {
+                    Product::where('id', $item->product_id)
+                        ->decrement('stock', $item->quantity);
+                }
+            }
+
+            $count = Transaction::where('status', 'pending')
+                ->whereDate('transaction_date', now()->toDateString())
+                ->update(['status' => 'approved']);
+
+            // Kirim alert stok kritis setelah approval
+            StockAlertJob::dispatch();
+
+            return $count;
+        });
     }
 
     /**
-     * Validasi bahwa selling_price >= min_price untuk setiap item.
+     * Validasi bahwa selling_price >= min_price dan quantity <= stock untuk setiap item.
      *
      * @param  array  $items
      * @throws ValidationException
@@ -120,6 +155,12 @@ class TransactionService
                 $errors["items.{$index}.selling_price"] = [
                     "Harga jual untuk produk '{$product->name}' (Rp " . number_format($item['selling_price'], 0, ',', '.') . ") "
                     . "tidak boleh lebih rendah dari harga minimum (Rp " . number_format($product->min_price, 0, ',', '.') . ")."
+                ];
+            }
+
+            if ($item['quantity'] > $product->stock) {
+                $errors["items.{$index}.quantity"] = [
+                    "Stok '{$product->name}' tidak mencukupi. Stok tersedia: {$product->stock}, diminta: {$item['quantity']}."
                 ];
             }
         }
