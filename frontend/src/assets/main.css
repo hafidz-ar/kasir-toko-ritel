@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Gaya global POS Toko Material Ci Ali */
+/* Pastikan ukuran font minimal text-2xl (1.5rem) untuk aksesibilitas */
+body {
+  font-size: 1rem;
+  background-color: #FFFFFF;
+  color: #000000;
+}
