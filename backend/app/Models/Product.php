@@ -41,7 +41,7 @@ class Product extends Model
             'cost_price' => 'decimal:2',
             'min_price' => 'decimal:2',
             'selling_price' => 'decimal:2',
-            'stock' => 'integer',
+            'stock' => 'decimal:4',
             'stock_min_threshold' => 'integer',
         ];
     }

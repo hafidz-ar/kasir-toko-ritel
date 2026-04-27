@@ -1,7 +1,7 @@
 <template>
   <div class="barcode-scanner">
     <!-- Viewfinder kamera -->
-    <video ref="videoEl" class="w-full rounded-xl bg-black" />
+    <div id="barcode-reader" class="w-full rounded-xl overflow-hidden" />
 
     <!-- Tombol kontrol -->
     <div class="flex gap-3 mt-3">
@@ -34,29 +34,46 @@
 
 <script setup>
 import { ref, onUnmounted } from 'vue'
-import { BrowserMultiFormatReader, NotFoundException } from '@zxing/library'
+import { Html5Qrcode } from 'html5-qrcode'
 
 const emit = defineEmits(['barcode-detected', 'error'])
 
-const videoEl = ref(null)
 const scanning = ref(false)
 const errorKamera = ref('')
-const reader = new BrowserMultiFormatReader()
+
+let scanner = null
+
+// Debounce: cegah emit ganda untuk barcode yang sama dalam 2 detik
+let lastCode = ''
+let lastTime = 0
 
 async function mulaiScan() {
   errorKamera.value = ''
   scanning.value = true
+  lastCode = ''
+  lastTime = 0
+
   try {
-    await reader.decodeFromVideoDevice(null, videoEl.value, (result, err) => {
-      if (result) {
-        emit('barcode-detected', result.getText())
+    scanner = new Html5Qrcode('barcode-reader')
+    await scanner.start(
+      { facingMode: 'environment' }, // kamera belakang
+      {
+        fps: 15,           // frame per detik — cukup responsif tanpa boros CPU
+        qrbox: { width: 280, height: 140 }, // kotak fokus landscape untuk barcode 1D
+        aspectRatio: 2.0,
+      },
+      (decodedText) => {
+        const now = Date.now()
+        if (decodedText === lastCode && now - lastTime < 2000) return
+        lastCode = decodedText
+        lastTime = now
+        emit('barcode-detected', decodedText)
         stopScan()
+      },
+      () => {
+        // Tidak ada barcode di frame — abaikan
       }
-      // Abaikan NotFoundException — hanya berarti tidak ada barcode di frame saat ini
-      if (err && !(err instanceof NotFoundException)) {
-        console.warn('Barcode reader error:', err)
-      }
-    })
+    )
   } catch (e) {
     errorKamera.value = 'Tidak dapat mengakses kamera. Pastikan izin kamera diberikan.'
     emit('error', errorKamera.value)
@@ -64,12 +81,20 @@ async function mulaiScan() {
   }
 }
 
-function stopScan() {
-  reader.reset()
+async function stopScan() {
+  if (scanner) {
+    try {
+      await scanner.stop()
+      scanner.clear()
+    } catch {
+      // abaikan error saat stop
+    }
+    scanner = null
+  }
   scanning.value = false
 }
 
 onUnmounted(() => {
-  reader.reset()
+  stopScan()
 })
 </script>

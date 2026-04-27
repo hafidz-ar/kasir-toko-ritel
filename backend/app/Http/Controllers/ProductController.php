@@ -10,11 +10,22 @@ use Illuminate\Validation\ValidationException;
 class ProductController extends Controller
 {
     /**
-     * Tampilkan daftar semua produk beserta relasi lokasi.
+     * Tampilkan daftar produk beserta relasi lokasi.
+     * Mendukung parameter ?search= untuk filter berdasarkan nama atau ukuran.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $products = Product::with('location')->get();
+        $query = Product::with('location');
+
+        if ($search = $request->query('search')) {
+            $keyword = '%' . $search . '%';
+            $query->where(function ($q) use ($keyword) {
+                $q->where('name', 'like', $keyword)
+                  ->orWhere('size', 'like', $keyword);
+            });
+        }
+
+        $products = $query->get();
 
         return response()->json([
             'success' => true,

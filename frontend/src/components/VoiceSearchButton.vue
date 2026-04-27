@@ -58,7 +58,9 @@ if (isSupported.value) {
   recognition.continuous = false
 
   recognition.onresult = (event) => {
-    const transcript = event.results[0][0].transcript.trim()
+    // Hapus tanda baca dari hasil suara agar pencarian lebih akurat
+    const raw = event.results[0][0].transcript.trim()
+    const transcript = raw.replace(/[.,!?;:'"()\-]/g, '').replace(/\s+/g, ' ').trim()
     emit('search', transcript)
     isListening.value = false
     errorMsg.value = ''

@@ -36,6 +36,74 @@
           <p v-if="searchQuery && searchResults.length === 0 && !searchLoading" class="text-xl text-gray-400 mt-2">
             Produk tidak ditemukan.
           </p>
+
+          <!-- Card Quantity — muncul setelah produk dipilih dari search -->
+          <div
+            v-if="selectedSearchProduct"
+            class="mt-4 rounded-2xl p-4 border-2 border-yellow-400 space-y-3"
+            :style="{ backgroundColor: selectedSearchProduct.color_code ?? '#FEFCE8' }"
+          >
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-2xl font-bold text-black">{{ selectedSearchProduct.name }}</p>
+                <p class="text-xl text-gray-600">{{ selectedSearchProduct.size }}</p>
+                <p class="text-xl text-gray-600">
+                  Stok: <strong>{{ formatQty(selectedSearchProduct.stock) }} {{ selectedSearchProduct.unit }}</strong>
+                </p>
+              </div>
+              <button @click="selectedSearchProduct = null" class="text-2xl font-bold text-gray-500 hover:text-black px-1">✕</button>
+            </div>
+
+            <!-- Preset qty -->
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="preset in qtyPresets"
+                :key="preset.label"
+                @click="searchQty = preset.value"
+                :class="[
+                  'px-4 py-2 rounded-xl text-xl font-bold border-2 transition',
+                  Math.abs(searchQty - preset.value) < 0.0001
+                    ? 'bg-yellow-400 text-black border-yellow-500'
+                    : 'bg-white text-black border-gray-300 hover:border-yellow-400'
+                ]"
+              >{{ preset.label }}</button>
+            </div>
+
+            <!-- Kontrol qty -->
+            <div class="flex items-center gap-3">
+              <button
+                @click="searchQty = stepDown(searchQty)"
+                class="w-12 h-12 text-3xl font-bold bg-gray-200 rounded-xl hover:bg-gray-300"
+              >−</button>
+              <input
+                :value="formatQty(searchQty)"
+                type="text"
+                inputmode="decimal"
+                class="w-20 text-center text-3xl font-bold p-2 rounded-xl border-2 border-gray-300 bg-white focus:outline-none focus:border-yellow-400"
+                @change="onSearchQtyInput($event.target.value)"
+              />
+              <button
+                @click="searchQty = Math.min(stepUp(searchQty), selectedSearchProduct.stock)"
+                class="w-12 h-12 text-3xl font-bold bg-gray-200 rounded-xl hover:bg-gray-300"
+              >+</button>
+              <span class="text-xl text-gray-600">{{ selectedSearchProduct.unit }}</span>
+            </div>
+
+            <!-- Total harga -->
+            <p class="text-xl text-gray-700 font-semibold">
+              {{ formatQty(searchQty) }} × Rp {{ formatRupiah(selectedSearchProduct.selling_price) }}
+              = <strong>Rp {{ formatRupiah(searchQty * selectedSearchProduct.selling_price) }}</strong>
+            </p>
+
+            <button
+              @click="addSearchProductToCart"
+              :disabled="selectedSearchProduct.stock <= 0"
+              class="w-full py-3 rounded-xl text-2xl font-bold text-black transition disabled:opacity-50"
+              style="background-color: #FBBF24;"
+            >
+              ✓ Tambah {{ formatQty(searchQty) }} {{ selectedSearchProduct.unit }} ke Keranjang
+            </button>
+          </div>
         </div>
 
         <!-- Barcode Scanner -->
@@ -59,66 +127,74 @@
             <div
               v-for="(item, idx) in cart"
               :key="idx"
-              class="flex items-center gap-3 bg-white rounded-xl p-3 border border-gray-200"
+              class="bg-white rounded-xl p-3 border border-gray-200 space-y-2"
             >
-              <div class="flex-1">
-                <p class="text-2xl font-semibold text-black">{{ item.product.name }}</p>
-                <p class="text-xl text-gray-500">{{ item.product.size }}</p>
+              <!-- Baris atas: nama produk + tombol hapus -->
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="text-2xl font-semibold text-black">{{ item.product.name }}</p>
+                  <p class="text-xl text-gray-500">{{ item.product.size }}</p>
+                </div>
+                <button
+                  @click="removeItem(idx)"
+                  class="text-2xl text-red-500 hover:text-red-700 font-bold px-2 shrink-0"
+                >✕</button>
+              </div>
 
-                <!-- Input harga jual -->
-                <div class="flex items-center gap-2 mt-1">
-                  <span class="text-xl text-gray-600">Rp</span>
+              <!-- Baris tengah: harga jual per satuan -->
+              <div class="flex items-center gap-2">
+                <span class="text-xl text-gray-600">Rp</span>
+                <input
+                  v-model.number="item.selling_price"
+                  type="number"
+                  min="0"
+                  class="text-2xl w-36 p-2 border-2 rounded-lg focus:outline-none"
+                  :class="item.selling_price < item.product.min_price
+                    ? 'border-red-500 bg-red-50'
+                    : 'border-gray-300 focus:border-yellow-400'"
+                  @input="recalculate"
+                />
+                <span class="text-xl text-gray-500">/ {{ item.product.unit }}</span>
+              </div>
+              <p
+                v-if="item.selling_price < item.product.min_price"
+                class="text-xl text-red-600 font-semibold"
+              >
+                ⚠ Harga minimum: Rp {{ formatRupiah(item.product.min_price) }}
+              </p>
+
+              <!-- Baris bawah: kontrol qty + subtotal -->
+              <div class="flex items-center justify-between gap-3 flex-wrap">
+                <!-- Kontrol qty -->
+                <div class="flex items-center gap-2">
+                  <button
+                    @click="changeQty(idx, -1)"
+                    class="w-10 h-10 text-2xl font-bold bg-gray-200 rounded-lg hover:bg-gray-300 shrink-0"
+                  >−</button>
                   <input
-                    v-model.number="item.selling_price"
-                    type="number"
-                    min="0"
-                    class="text-2xl w-36 p-2 border-2 rounded-lg focus:outline-none"
-                    :class="item.selling_price < item.product.min_price
-                      ? 'border-red-500 bg-red-50'
-                      : 'border-gray-300 focus:border-yellow-400'"
-                    @input="recalculate"
+                    :value="formatQty(item.quantity)"
+                    type="text"
+                    inputmode="decimal"
+                    class="text-2xl font-bold w-16 text-center p-1 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-yellow-400"
+                    @change="onQtyInput(idx, $event.target.value)"
                   />
-                  <span class="text-xl text-gray-500">/ {{ item.product.unit }}</span>
+                  <button
+                    @click="changeQty(idx, 1)"
+                    class="w-10 h-10 text-2xl font-bold bg-gray-200 rounded-lg hover:bg-gray-300 shrink-0"
+                  >+</button>
+                  <span class="text-xl text-gray-500">{{ item.product.unit }}</span>
                 </div>
 
-                <!-- Peringatan min_price -->
-                <p
-                  v-if="item.selling_price < item.product.min_price"
-                  class="text-xl text-red-600 font-semibold mt-1"
-                >
-                  ⚠ Harga minimum: Rp {{ formatRupiah(item.product.min_price) }}
+                <!-- Subtotal -->
+                <p class="text-xl font-semibold text-black">
+                  = Rp {{ formatRupiah(item.selling_price * item.quantity) }}
                 </p>
               </div>
 
-              <!-- Qty -->
-              <div class="flex items-center gap-2">
-                <button
-                  @click="changeQty(idx, -1)"
-                  class="w-10 h-10 text-2xl font-bold bg-gray-200 rounded-lg hover:bg-gray-300"
-                >−</button>
-                <input
-                  v-model.number="item.quantity"
-                  type="number"
-                  min="1"
-                  :max="item.product.stock"
-                  class="text-2xl font-bold w-16 text-center p-1 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-yellow-400"
-                  @change="onQtyInput(idx)"
-                />
-                <button
-                  @click="changeQty(idx, 1)"
-                  class="w-10 h-10 text-2xl font-bold bg-gray-200 rounded-lg hover:bg-gray-300"
-                >+</button>
-              </div>
               <!-- Peringatan stok -->
-              <p v-if="item.quantity > item.product.stock" class="text-xl text-red-600 font-semibold mt-1">
-                ⚠ Stok: {{ item.product.stock }}
+              <p v-if="item.quantity > item.product.stock" class="text-xl text-red-600 font-semibold">
+                ⚠ Stok tersedia: {{ formatQty(item.product.stock) }} {{ item.product.unit }}
               </p>
-
-              <!-- Hapus item -->
-              <button
-                @click="removeItem(idx)"
-                class="text-2xl text-red-500 hover:text-red-700 font-bold px-2"
-              >✕</button>
             </div>
           </div>
         </div>
@@ -230,7 +306,40 @@ const errorMsg = ref('')
 const searchQuery = ref('')
 const searchResults = ref([])
 const searchLoading = ref(false)
+const selectedSearchProduct = ref(null)
+const searchQty = ref(1)
 let searchTimeout = null
+
+// Preset qty (dipakai di card search & modal)
+const qtyPresets = [
+  { label: '¼', value: 0.25 },
+  { label: '½', value: 0.5 },
+  { label: '¾', value: 0.75 },
+  { label: '1', value: 1 },
+  { label: '2', value: 2 },
+  { label: '3', value: 3 },
+  { label: '5', value: 5 },
+  { label: '10', value: 10 },
+]
+
+/** Step naik: <1 naik per ¼, ≥1 naik per 1 */
+function stepUp(current) {
+  if (current < 1) {
+    const next = parseFloat((current + 0.25).toFixed(4))
+    return next > 1 ? 1 : next
+  }
+  return Math.floor(current) + 1
+}
+
+/** Step turun: ≤1 turun per ¼ (min ¼), >1 turun per 1 */
+function stepDown(current) {
+  if (current <= 1) {
+    const next = parseFloat((current - 0.25).toFixed(4))
+    return next < 0.25 ? 0.25 : next
+  }
+  const next = Math.ceil(current) - 1
+  return next < 1 ? 1 : next
+}
 
 async function onSearchInput() {
   clearTimeout(searchTimeout)
@@ -263,10 +372,40 @@ async function doSearch(query) {
 }
 
 function onProductSelected(product) {
-  scannedProduct.value = product
-  showVerificationModal.value = true
-  searchQuery.value = ''
+  selectedSearchProduct.value = product
+  searchQty.value = 1
   searchResults.value = []
+  // Jangan tutup searchQuery agar user bisa ganti pilihan
+}
+
+function onSearchQtyInput(raw) {
+  const parsed = parseQtyInput(raw)
+  if (parsed === null || parsed <= 0) {
+    searchQty.value = 1
+  } else {
+    searchQty.value = Math.min(parsed, selectedSearchProduct.value?.stock ?? 1)
+  }
+}
+
+function addSearchProductToCart() {
+  if (!selectedSearchProduct.value) return
+  const product = selectedSearchProduct.value
+  const qty = searchQty.value
+  const existing = cart.value.find(i => i.product.id === product.id)
+  if (existing) {
+    const newQty = parseFloat((existing.quantity + qty).toFixed(4))
+    existing.quantity = Math.min(newQty, product.stock)
+  } else {
+    cart.value.push({
+      product,
+      quantity: Math.min(qty, product.stock),
+      selling_price: product.selling_price,
+    })
+  }
+  selectedSearchProduct.value = null
+  searchQty.value = 1
+  searchQuery.value = ''
+  recalculate()
 }
 
 // Modal verifikasi
@@ -287,7 +426,7 @@ const hasPriceBelowMin = computed(() =>
 )
 
 const hasExceedStock = computed(() =>
-  cart.value.some(item => item.quantity > item.product.stock)
+  cart.value.some(item => item.quantity > item.product.stock || item.quantity <= 0)
 )
 
 const canCheckout = computed(() =>
@@ -315,7 +454,7 @@ function addToCart(qty = 1) {
   if (!scannedProduct.value) return
   const existing = cart.value.find(i => i.product.id === scannedProduct.value.id)
   if (existing) {
-    const newQty = existing.quantity + qty
+    const newQty = parseFloat((existing.quantity + qty).toFixed(4))
     existing.quantity = Math.min(newQty, scannedProduct.value.stock)
   } else {
     cart.value.push({
@@ -331,15 +470,40 @@ function addToCart(qty = 1) {
 
 function changeQty(idx, delta) {
   const item = cart.value[idx]
-  item.quantity = Math.min(Math.max(1, item.quantity + delta), item.product.stock)
+  const newVal = delta > 0 ? stepUp(item.quantity) : stepDown(item.quantity)
+  item.quantity = Math.min(Math.max(0.25, newVal), item.product.stock)
   recalculate()
 }
 
-function onQtyInput(idx) {
+function onQtyInput(idx, raw) {
   const item = cart.value[idx]
-  if (!item.quantity || item.quantity < 1) item.quantity = 1
-  if (item.quantity > item.product.stock) item.quantity = item.product.stock
+  const parsed = parseQtyInput(raw)
+  if (parsed === null || parsed <= 0) {
+    item.quantity = 0.25
+  } else {
+    item.quantity = Math.min(parsed, item.product.stock)
+  }
   recalculate()
+}
+
+/** Parsing input: mendukung format "1/4", "0.25", "1,5" */
+function parseQtyInput(raw) {
+  const str = String(raw).trim().replace(',', '.')
+  if (str.includes('/')) {
+    const [num, den] = str.split('/')
+    const result = parseFloat(num) / parseFloat(den)
+    return isNaN(result) ? null : result
+  }
+  const result = parseFloat(str)
+  return isNaN(result) ? null : result
+}
+
+function formatQty(val) {
+  const n = Number(val)
+  if (Math.abs(n - 0.25) < 0.0001) return '¼'
+  if (Math.abs(n - 0.5) < 0.0001) return '½'
+  if (Math.abs(n - 0.75) < 0.0001) return '¾'
+  return n % 1 === 0 ? String(n) : n.toFixed(4).replace(/\.?0+$/, '')
 }
 
 function removeItem(idx) {

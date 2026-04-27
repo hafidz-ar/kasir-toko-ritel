@@ -158,7 +158,11 @@ class TransactionService
                 ];
             }
 
-            if ($item['quantity'] > $product->stock) {
+            if ($item['quantity'] <= 0) {
+                $errors["items.{$index}.quantity"] = [
+                    "Jumlah untuk produk '{$product->name}' harus lebih dari 0."
+                ];
+            } elseif ($item['quantity'] > $product->stock) {
                 $errors["items.{$index}.quantity"] = [
                     "Stok '{$product->name}' tidak mencukupi. Stok tersedia: {$product->stock}, diminta: {$item['quantity']}."
                 ];
